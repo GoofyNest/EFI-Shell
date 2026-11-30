@@ -4,4 +4,5 @@
 # Blank lines and lines starting with # are ignored.
 # Save as UTF-8, or UTF-16LE with BOM. Maximum 128 names / 64 KiB.
 PBRDevicePath
+FastBootOption
 # AnotherVariableName
