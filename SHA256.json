@@ -1,0 +1,186 @@
+[
+  {
+    "path": "payload\\efi-vars.txt",
+    "sha256": "C6E182B5F7549928C9CD48F1A0EDC4B049EBDFB315546BAEFBEC60E92E789933"
+  },
+  {
+    "path": "payload\\EfiVarReview.efi",
+    "sha256": "BA172EF4D49B1AE27054C6FF2328D92BE3CB8E2269CF099A0C705EB77AAF7F1B"
+  },
+  {
+    "path": "payload\\menu.efi",
+    "sha256": "62D76640057EE7BBDC6BA938E2ED918B4AC35742AF41064568C23B7FEF6E474C"
+  },
+  {
+    "path": "README.txt",
+    "sha256": "3044B129DC42CB107321A39FC4ADD1EA8008A6EC73A0AA35E98B968C1E7E55C2"
+  },
+  {
+    "path": "Setup-USB.ps1",
+    "sha256": "4AB6D71BB99061110D7013731060F745D9DCF313D14CCC46A125A337BA373957"
+  },
+  {
+    "path": "source\\app.c",
+    "sha256": "57B8F3647DB8A70560941E0B29696A5E305F58E9188783FFB2B808A44DC3492A"
+  },
+  {
+    "path": "source\\build.ps1",
+    "sha256": "38160A3E14E10C424F3BBBF0A580BE5A16B452F1946A275BC7B7D0E783FA77D7"
+  },
+  {
+    "path": "source\\config.h",
+    "sha256": "53B7390DE17B0739DC75595F296F4CF90EFD8A84E67050024E7EB4ADBA3C5281"
+  },
+  {
+    "path": "source\\HEADER_SOURCE.txt",
+    "sha256": "5BE7A9A184B48776D4DC408C77095232430E2020C04E46BC35C8063B1588F60D"
+  },
+  {
+    "path": "source\\include\\Base.h",
+    "sha256": "FEDAF9EDAEBC77A3E94649DC344FAD8047CFE04B3EC09B2E3BE4DCB008517C28"
+  },
+  {
+    "path": "source\\include\\Guid\\HiiFormMapMethodGuid.h",
+    "sha256": "193DDD68B259ADC2C45D3ECAF5AC864EE504CC0332BB001A1345F7CF1C7FC55B"
+  },
+  {
+    "path": "source\\include\\Guid\\PcAnsi.h",
+    "sha256": "24E83BCDBE7AC4A93B2F992EC760C2D13F4E105346BD0A97AD862E36F28DF886"
+  },
+  {
+    "path": "source\\include\\Guid\\WinCertificate.h",
+    "sha256": "0BBD18AC30F846CF707E3AE7015D980185CAF2B166CA410D373C7CD4C3898AB3"
+  },
+  {
+    "path": "source\\include\\IndustryStandard\\Acpi10.h",
+    "sha256": "1B08CE3E7064909F1695C19A29FC0F7D2CFBA7D6AFE52C5EEF08C5532557C10E"
+  },
+  {
+    "path": "source\\include\\IndustryStandard\\Acpi20.h",
+    "sha256": "58A61A4553128868A2AA93C0B969FE97FFBB235626A71066329A2F67BC8AA211"
+  },
+  {
+    "path": "source\\include\\IndustryStandard\\Acpi30.h",
+    "sha256": "BA96FCF7062601F20D579961BC5C45BA930326259B8FFCA8DB220AC8EEE8922E"
+  },
+  {
+    "path": "source\\include\\IndustryStandard\\Acpi40.h",
+    "sha256": "9F3AC839557884BB1AFB7D0C67E901F1B48D4A0A7EC075FFC4809245535E1D40"
+  },
+  {
+    "path": "source\\include\\IndustryStandard\\Acpi50.h",
+    "sha256": "352D6714AADBEB7EFDBE04B3D39511283BF390408C20C96539C31985B7751F1E"
+  },
+  {
+    "path": "source\\include\\IndustryStandard\\Acpi51.h",
+    "sha256": "CB08137E60A79D13F991EE55A7CDD7A724820329A20F5A1EB987FD20A3DF526C"
+  },
+  {
+    "path": "source\\include\\IndustryStandard\\Acpi60.h",
+    "sha256": "A42996EC54F89F1454722DEA6BAC5EEDEA6A14D59B612C410DAAA111D3376D66"
+  },
+  {
+    "path": "source\\include\\IndustryStandard\\AcpiAml.h",
+    "sha256": "49C246183BF7B42F898BF183C88450E14984637D82788FC1820256B0E99BD72A"
+  },
+  {
+    "path": "source\\include\\IndustryStandard\\Bluetooth.h",
+    "sha256": "95E0690500D17F00408C47A5EE8EB649E0884231ED03BDC1BAA1B654A93838F3"
+  },
+  {
+    "path": "source\\include\\Protocol\\DevicePath.h",
+    "sha256": "4EF412FA29DF1CA6BEA267C5F2134BB4A11A3EA0DFA5AA627874486D80797A1A"
+  },
+  {
+    "path": "source\\include\\Protocol\\LoadedImage.h",
+    "sha256": "349B3894F83CA943779DFFCE3B86772CB17B60C67505137940AE4C0B5BA8DC4C"
+  },
+  {
+    "path": "source\\include\\Protocol\\SimpleFileSystem.h",
+    "sha256": "71881262CAA5430E75E4292BC2003EFC577D13A5DB910B8B63F304E021CBAF40"
+  },
+  {
+    "path": "source\\include\\Protocol\\SimpleTextIn.h",
+    "sha256": "1E1D115414A4F81C82F660F161139961EAE4965420C0AE27406C874EA4E14CE4"
+  },
+  {
+    "path": "source\\include\\Protocol\\SimpleTextInEx.h",
+    "sha256": "CAED5497213EB0BA18FBF5C6BFE225C6E468F0E9D7FD2A3B13520B05B912DCC1"
+  },
+  {
+    "path": "source\\include\\Protocol\\SimpleTextOut.h",
+    "sha256": "8459FB6468178B5CD690F9E487EAD2776AE76EFBCA923FCA68E5F68503FB7B9F"
+  },
+  {
+    "path": "source\\include\\Uefi.h",
+    "sha256": "B1750C005A1E090E3F882B53A33801900844255369D649F99F5EB966AC070E0E"
+  },
+  {
+    "path": "source\\include\\Uefi\\UefiBaseType.h",
+    "sha256": "2E4C254EA1D2DBECCC66FD0693506CAA6D01913A3AD8B823B984AD4F906AB1CA"
+  },
+  {
+    "path": "source\\include\\Uefi\\UefiGpt.h",
+    "sha256": "BD35CFE034675F2D371ECBAAF9B71C9E561F4938A95C1F0656218A3B8401B8C2"
+  },
+  {
+    "path": "source\\include\\Uefi\\UefiInternalFormRepresentation.h",
+    "sha256": "8E313A387C9A12D89E24D2A340AEB4C93034E2A9AAA3058260D39A671461FC1B"
+  },
+  {
+    "path": "source\\include\\Uefi\\UefiMultiPhase.h",
+    "sha256": "0D192475BAFDFCB3CEF9EF54E9499FDF96D0A648A5A1EC738D9C24F05A2FAA0E"
+  },
+  {
+    "path": "source\\include\\Uefi\\UefiPxe.h",
+    "sha256": "6E13C150E7F81C7672EA2F79083D75019B1508324722BDD438159D0B781BF952"
+  },
+  {
+    "path": "source\\include\\Uefi\\UefiSpec.h",
+    "sha256": "F5B560117FB4EE9BC6D2AD3B7FA239EDC25346BF0C5B0F594312A0A21817340E"
+  },
+  {
+    "path": "source\\include\\X64\\ProcessorBind.h",
+    "sha256": "8F6819ED84259D357D9CF47A533B7225BF0D8A11A24A7184475C35D4743FF32F"
+  },
+  {
+    "path": "source\\menu-test.cmd",
+    "sha256": "2DF8A49F3DD3562D04DEC3F6317FF2D59408A85A1E446597EA56A591341F6F6F"
+  },
+  {
+    "path": "source\\menu-tests.c",
+    "sha256": "0B894241247F06984E8903EF0C9496A44F2FA1E810F6731873D2FA9F8933912A"
+  },
+  {
+    "path": "source\\menu.c",
+    "sha256": "B00C381A4C0DD7375AFB0ADA1EBBEEA9686BC84BE777234F88A3D96143E849A1"
+  },
+  {
+    "path": "source\\test.cmd",
+    "sha256": "49F403CA20107784272E30B40897ED3B1A44AEE2EAAB52B6D1902D477BA319D1"
+  },
+  {
+    "path": "source\\tests.c",
+    "sha256": "7511C7132E635651018A8142F43670701FC6BDD75B1E47007D7999D55C492C1D"
+  },
+  {
+    "path": "Start-Setup.cmd",
+    "sha256": "308F03DB2C42794EC5B0CB688F0FCCF033BEFF70A5FB5189D98F3BDD90614BF1"
+  },
+  {
+    "path": "Test-Setup.ps1",
+    "sha256": "F2B0A8E046A071EE267FD5B0AAE13D4663820F450427336939DE7838914B164B"
+  },
+  {
+    "path": "validation-bcd.txt",
+    "sha256": "0D233885EFD034E61F05A508EF924BC8A715DC1ED370476D2ADB752946EACE1A"
+  },
+  {
+    "path": "validation-tests.txt",
+    "sha256": "5487350F455004F31D9D23F691554533A0F82022184D4DB98341D0A3979B5BD0"
+  },
+  {
+    "path": "validation.json",
+    "sha256": "DF9469D13C246CA9A08F547E5D11C59C1C80C3EC634124A3122DD25FB46C9A8C"
+  }
+]

@@ -1,0 +1,40 @@
+{
+  "change": "Editable efi-vars.txt beside the running EFI image; exact additive names",
+  "toolSha256": "BA172EF4D49B1AE27054C6FF2328D92BE3CB8E2269CF099A0C705EB77AAF7F1B",
+  "mockedToolChecks": 149,
+  "setupChecks": 13,
+  "compiler": "Zig 0.14.1 (Clang C frontend, x86_64 UEFI link)",
+  "peValidated": true,
+  "firmwareBootTested": false,
+  "freshUsbInstallTested": false,
+  "isoPreflightTested": false,
+  "usbCopies": [],
+  "variablesDeletedByAssistant": false,
+  "customList": "payload\\efi-vars.txt",
+  "customListInstalledPath": "EFI\\Tools\\efi-vars.txt",
+  "previousValidation": {
+    "change": "Added exact case-insensitive PBRDevicePath removal candidate",
+    "toolSha256": "3E6AABD95A603F57BB22DE401F37E9D7AD114EAD9E040E37B76A0D5D32211A50",
+    "mockedToolChecks": 92,
+    "setupChecks": 11,
+    "compiler": "Zig 0.14.1 (Clang C frontend, x86_64 UEFI link)",
+    "peValidated": true,
+    "firmwareBootTested": false,
+    "freshUsbInstallTested": false,
+    "isoPreflightTested": false,
+    "usbCopies": [],
+    "variablesDeletedByAssistant": false,
+    "previousValidation": {
+      "toolSha256": "27DF8A3AC8D6AD5EAC335963328F92C4EB79DE70859E2A893BC66196FBD8773C",
+      "mockedToolChecks": 84,
+      "setupChecks": 12,
+      "isoPreflightPassed": true,
+      "freshUsbInstallTested": false,
+      "usbCopies": [
+        "D:\\EFI\\Tools\\EfiVarReview.efi",
+        "F:\\EFI\\Tools\\EfiVarReview.efi"
+      ],
+      "variablesDeletedByAssistant": false
+    }
+  }
+}

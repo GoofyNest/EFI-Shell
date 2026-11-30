@@ -1,0 +1,7 @@
+# Additional EFI variables to offer for removal, one exact name per line.
+# Built-in matches remain active. Each variable still requires Y to delete.
+# Names match case-insensitively for ASCII letters; wildcards are not supported.
+# Blank lines and lines starting with # are ignored.
+# Save as UTF-8, or UTF-16LE with BOM. Maximum 128 names / 64 KiB.
+PBRDevicePath
+# AnotherVariableName

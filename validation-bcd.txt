@@ -1,0 +1,29 @@
+
+Windows Boot Manager
+--------------------
+identifier              {bootmgr}
+device                  partition=F:
+description             AnkhTech WinPE 10
+default                 {default}
+displayorder            {default}
+timeout                 5
+displaybootmenu         Yes
+
+Windows Boot Loader
+-------------------
+identifier              {default}
+device                  ramdisk=[D:]\sources\AnkhTechWinPE10.wim,{ramdiskoptions}
+path                    \Windows\System32\Boot\winload.efi
+description             AnkhTech WinPE 10
+osdevice                ramdisk=[D:]\sources\AnkhTechWinPE10.wim,{ramdiskoptions}
+systemroot              \Windows
+bootmenupolicy          Legacy
+detecthal               Yes
+winpe                   Yes
+
+Setup Ramdisk Options
+---------------------
+identifier              {ramdiskoptions}
+description             WinPE RAM disk
+ramdisksdidevice        partition=D:
+ramdisksdipath          \boot\boot.sdi
