@@ -1,5 +1,3 @@
-Pasted by Astra 6 - ChatGPT
-
 AnkhTech WinPE 10 + EFI Variable Tool USB installer
 
 1. Extract this entire ZIP onto your Windows drive.
@@ -74,3 +72,5 @@ can vary by firmware. A failed install leaves a partially prepared USB.
 payload contains the EFI executables; source contains their source and
 EDK2 headers/provenance. Build scripts currently name the author's local
 Visual Studio LLVM path; adjust that path to rebuild on another computer.
+For the code layout, review flow, formatting, and build/test instructions,
+read source\README.txt.

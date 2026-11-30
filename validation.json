@@ -36,5 +36,16 @@
       ],
       "variablesDeletedByAssistant": false
     }
+  },
+  "readabilityCleanup": {
+    "description": "Expanded functions and scripts, descriptive names, comments, source guide, reusable formatting settings",
+    "mockedToolChecks": 149,
+    "mockedMenuChecks": 35,
+    "setupChecks": 13,
+    "compiledPeSectionsIdenticalToOriginal": true,
+    "installerCodeTokensEquivalent": true,
+    "payloadExecutablesUnchanged": true,
+    "firmwareBootTested": false,
+    "usbModified": false
   }
 }
