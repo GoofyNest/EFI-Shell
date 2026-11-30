@@ -1,3 +1,5 @@
+Pasted by Astra 6 - ChatGPT
+
 AnkhTech WinPE 10 + EFI Variable Tool USB installer
 
 1. Extract this entire ZIP onto your Windows drive.
