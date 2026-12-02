@@ -3,6 +3,8 @@
 param(
     [string]$IsoPath,
     [int]$DiskNumber = -1,
+    [double]$UseGiB = 0,
+    [string]$ToolsSize = 'Ask',
     [switch]$ValidateOnly,
     [switch]$LibraryOnly
 )
@@ -12,17 +14,69 @@ param(
 $ErrorActionPreference = 'Stop'
 $packageRoot = $PSScriptRoot
 
-function Get-Layout([UInt64]$DiskSize) {
-    if ($DiskSize -lt 20GB) {
-        throw 'USB must have at least 20 GiB usable capacity; a 32 GB USB is recommended.'
+function Round-UpMiB([double]$Bytes) {
+    [UInt64]([math]::Ceiling($Bytes / 1MB) * 1MB)
+}
+
+function Get-Layout([UInt64]$DiskSize, [UInt64]$SourceBytes = 0, [UInt64]$EfiSourceBytes = 0,
+    [double]$UseGiB = 0, [string]$ToolsSize = 'None') {
+    if ($DiskSize -lt 1GB) {
+        throw 'USB capacity is too small. Select a larger drive.'
     }
     if ($DiskSize -ge 2TB) {
         throw 'This MBR layout supports disks smaller than 2 TiB only.'
     }
+    if ([double]::IsNaN($UseGiB) -or [double]::IsInfinity($UseGiB) -or $UseGiB -lt 0) {
+        throw 'USB space must be a positive GiB amount, or 0 for the whole drive.'
+    }
+    # Leave room for MBR, alignment and the disk tail. Marketed GB are decimal;
+    # calculate against actual bytes instead of assuming an 8 GB USB has 8 GiB.
+    $available = [UInt64]([math]::Floor(($DiskSize - 4MB) / 1MB) * 1MB)
+    $budget = $available
+    if ($UseGiB -gt 0) {
+        $requested = $UseGiB * 1GB
+        if ($requested -gt $available) {
+            throw ('Requested space exceeds this USB. Maximum: {0:N2} GiB; use 0 for the whole drive.' -f ($available / 1GB))
+        }
+        $budget = [UInt64]([math]::Floor($requested / 1MB) * 1MB)
+    }
+    $minimumAnkh = Round-UpMiB ([math]::Max([double]1GB, $SourceBytes + [math]::Max([double]256MB, $SourceBytes * 0.1)))
+    $efiBytes = Round-UpMiB ([math]::Max([double]512MB, $EfiSourceBytes + 64MB))
+    if ($efiBytes -gt 32GB) { throw 'EFI payload exceeds the FAT32 partition limit.' }
+    if ($budget -lt ($minimumAnkh + $efiBytes)) {
+        throw ('The WinPE payload needs at least {0:N2} GiB including boot files and free-space allowance. Select more space or a larger USB.' -f (($minimumAnkh + $efiBytes) / 1GB))
+    }
+    $toolsBytes = [UInt64]0
+    $choice = $ToolsSize.Trim()
+    if ($choice -ieq 'Remaining' -or $choice -ieq 'All') {
+        $toolsBytes = $budget - $minimumAnkh - $efiBytes
+    } elseif ($choice -ine 'None') {
+        $amount = [double]0
+        if (![double]::TryParse($choice, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$amount) -or
+            [double]::IsNaN($amount) -or [double]::IsInfinity($amount) -or $amount -lt 0 -or $amount * 1GB -gt $budget) {
+            throw 'Tools size must be None, Remaining, or a GiB number such as 0.5, 1 or 2.'
+        }
+        $toolsBytes = Round-UpMiB ($amount * 1GB)
+    }
+    if (($choice -ieq 'Remaining' -or $choice -ieq 'All') -and $toolsBytes -lt 256MB) {
+        throw 'There is not enough room for a tools partition. Choose None or select more USB space.'
+    }
+    if ($toolsBytes -gt 0 -and $toolsBytes -lt 256MB) {
+        throw 'A tools partition must be at least 0.25 GiB (256 MiB).'
+    }
+    if (($minimumAnkh + $efiBytes + $toolsBytes) -gt $budget) {
+        throw 'The tools partition leaves too little room for WinPE. Reduce its size, choose None, or use more USB space.'
+    }
     [pscustomobject]@{
-        AnkhBytes = 8GB
-        EfiBytes = 512MB
-        ToolsEstimate = $DiskSize - 8GB - 512MB - 3MB
+        AnkhBytes = [UInt64]($budget - $efiBytes - $toolsBytes)
+        EfiBytes = $efiBytes
+        ToolsBytes = $toolsBytes
+        TotalBytes = $budget
+        UnallocatedBytes = $DiskSize - $budget
+        MinimumAnkhBytes = $minimumAnkh
+        MaximumToolsBytes = $budget - $minimumAnkh - $efiBytes
+        SourceBytes = $SourceBytes
+        EfiSourceBytes = $EfiSourceBytes
     }
 }
 
@@ -36,7 +90,61 @@ function Assert-Target($Disk) {
     if ($Disk.IsReadOnly -or $Disk.IsOffline) {
         throw 'USB is read-only or offline.'
     }
-    $null = Get-Layout $Disk.Size
+    if ($Disk.Size -lt 1GB -or $Disk.Size -ge 2TB) {
+        throw 'Select a USB with at least 1 GiB usable capacity and less than 2 TiB.'
+    }
+}
+
+function Read-UsbLayout($Disk, [UInt64]$SourceBytes, [UInt64]$EfiSourceBytes,
+    [double]$UseGiB = 0, [string]$ToolsSize = 'Ask', [switch]$PromptForSpace) {
+    $noStorage = Get-Layout $Disk.Size $SourceBytes $EfiSourceBytes $UseGiB 'None'
+    Write-Host ('USB capacity: {0:N2} GB / {1:N2} GiB usable. Minimum WinPE + EFI: {2:N2} GiB.' -f
+        ($Disk.Size / 1000000000), ($Disk.Size / 1GB), (($noStorage.MinimumAnkhBytes + $noStorage.EfiBytes) / 1GB))
+    if ($PromptForSpace) {
+        while ($true) {
+            $answer = (Read-Host 'How much USB space should setup use? GiB number, or Enter for the whole drive').Trim()
+            if (!$answer -or $answer -ieq 'All') { $UseGiB = 0; break }
+            $amount = [double]0
+            if ([double]::TryParse($answer, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$amount)) {
+                try { $noStorage = Get-Layout $Disk.Size $SourceBytes $EfiSourceBytes $amount 'None'; $UseGiB = $amount; break } catch { Write-Host $_.Exception.Message -ForegroundColor Yellow }
+            } else { Write-Host 'Enter a GiB number such as 6, 8, 12 or 16, or press Enter.' -ForegroundColor Yellow }
+        }
+    }
+    $noStorage = Get-Layout $Disk.Size $SourceBytes $EfiSourceBytes $UseGiB 'None'
+    if ($ToolsSize -ine 'Ask') { return Get-Layout $Disk.Size $SourceBytes $EfiSourceBytes $UseGiB $ToolsSize }
+    if ($noStorage.MaximumToolsBytes -lt 256MB) {
+        Write-Host 'This selection only has room for WinPE and EFI. No separate tools partition will be created.'
+        return $noStorage
+    }
+    while ($true) {
+        $answer = (Read-Host 'Create a separate storage partition for spoofing tools / ISO files? [y/N]').Trim()
+        if (!$answer -or $answer -match '^(n|no)$') { return $noStorage }
+        if ($answer -match '^(y|yes)$') { break }
+        Write-Host 'Enter Y or N.'
+    }
+    $default = [math]::Floor(([math]::Min([double]1GB, $noStorage.MaximumToolsBytes) / 1GB) * 1000) / 1000
+    $defaultText = $default.ToString('0.###', [Globalization.CultureInfo]::InvariantCulture)
+    Write-Host ('Tools storage can use 0.25 to {0:N2} GiB.' -f ($noStorage.MaximumToolsBytes / 1GB))
+    while ($true) {
+        $size = (Read-Host "Tools partition size in GiB [Enter = $defaultText]; Remaining = all space after WinPE; None = skip").Trim()
+        if (!$size) { $size = $defaultText }
+        try { return Get-Layout $Disk.Size $SourceBytes $EfiSourceBytes $UseGiB $size } catch { Write-Host $_.Exception.Message -ForegroundColor Yellow }
+    }
+}
+
+function New-UsbPartitions([int]$DiskNumber, $Layout) {
+    $partition = New-Partition -DiskNumber $DiskNumber -Size $Layout.AnkhBytes -AssignDriveLetter
+    $null = $partition | Format-Volume -FileSystem NTFS -NewFileSystemLabel ANKHTECH -Confirm:$false
+    $ankhRoot = $partition.DriveLetter + ':\'
+    $storageRoot = $null
+    if ($Layout.ToolsBytes -gt 0) {
+        $partition = New-Partition -DiskNumber $DiskNumber -Size $Layout.ToolsBytes -AssignDriveLetter
+        $null = $partition | Format-Volume -FileSystem NTFS -NewFileSystemLabel TOOLS_ISOS -Confirm:$false
+        $storageRoot = $partition.DriveLetter + ':\'
+    }
+    $partition = New-Partition -DiskNumber $DiskNumber -Size $Layout.EfiBytes -AssignDriveLetter
+    $null = $partition | Format-Volume -FileSystem FAT32 -NewFileSystemLabel EFI_BOOT -Confirm:$false
+    [pscustomobject]@{ AnkhRoot = $ankhRoot; StorageRoot = $storageRoot; EfiRoot = $partition.DriveLetter + ':\' }
 }
 
 function Assert-SameDisk($Before, $Now) {
@@ -179,7 +287,7 @@ try {
     if ([IO.Path]::GetExtension($isoFile) -ne '.iso') {
         throw 'Select an ISO file.'
     }
-    $drives = @(Get-Disk | Where-Object { $_.BusType -eq 'USB' -and !$_.IsBoot -and !$_.IsSystem -and $_.Size -ge 20GB })
+    $drives = @(Get-Disk | Where-Object { $_.BusType -eq 'USB' -and !$_.IsBoot -and !$_.IsSystem -and !$_.IsReadOnly -and !$_.IsOffline -and $_.Size -ge 1GB -and $_.Size -lt 2TB })
     if (!$drives.Count) {
         throw 'No eligible USB disks found.'
     }
@@ -222,13 +330,22 @@ try {
     }
     $sourceFiles = @(Get-ChildItem -LiteralPath $isoRoot -File -Recurse | Where-Object Name -ne 'AnkhTechWinPE11.wim')
     $sourceBytes = ($sourceFiles | Measure-Object Length -Sum).Sum
-    if ($sourceBytes -gt 7.5GB) {
-        throw 'ISO contents exceed the 8 GiB AnkhTech partition budget.'
+    $efiFiles = @(Get-ChildItem -LiteralPath (Join-Path $isoRoot 'efi') -File -Recurse)
+    $efiFiles += Get-Item -LiteralPath (Join-Path $isoRoot 'boot\boot.sdi'), (Join-Path $isoRoot 'efi\boot\bootx64.efi')
+    $efiFiles += Get-ChildItem -LiteralPath (Join-Path $packageRoot 'payload') -File
+    if (@($efiFiles | Where-Object Length -ge 4GB).Count) {
+        throw 'An EFI boot file exceeds the FAT32 file-size limit.'
     }
-    $layout = Get-Layout $selectedDisk.Size
+    $efiSourceBytes = ($efiFiles | Measure-Object Length -Sum).Sum
+    $effectiveTools = if ($ValidateOnly -and $ToolsSize -ieq 'Ask') { 'None' } else { $ToolsSize }
+    $promptForSpace = !$ValidateOnly -and !$PSBoundParameters.ContainsKey('UseGiB')
+    $layout = Read-UsbLayout $selectedDisk $sourceBytes $efiSourceBytes $UseGiB $effectiveTools -PromptForSpace:$promptForSpace
     Write-Host "TARGET: Disk $DiskNumber | $($selectedDisk.FriendlyName) | Serial: $($selectedDisk.SerialNumber)" -ForegroundColor Yellow
     Get-Partition -DiskNumber $DiskNumber -ErrorAction SilentlyContinue | Select-Object PartitionNumber, DriveLetter, Size | Format-Table | Out-Host
-    Write-Host ('New MBR layout: ANKHTECH 8 GiB NTFS; TOOLS_ISOS about {0:N1} GiB NTFS; EFI_BOOT about 512 MiB FAT32.' -f ($layout.ToolsEstimate / 1GB))
+    Write-Host ('New MBR layout: ANKHTECH {0:N2} GiB NTFS; EFI_BOOT {1:N0} MiB FAT32.' -f ($layout.AnkhBytes / 1GB), ($layout.EfiBytes / 1MB))
+    if ($layout.ToolsBytes) { Write-Host ('TOOLS_ISOS: {0:N2} GiB NTFS.' -f ($layout.ToolsBytes / 1GB)) } else { Write-Host 'Separate tools storage: none.' }
+    Write-Host ('Total allocated: {0:N2} GiB. Unallocated: {1:N2} GiB. ALL existing USB partitions are erased, including space left unallocated.' -f ($layout.TotalBytes / 1GB), ($layout.UnallocatedBytes / 1GB))
+    $layout | ConvertTo-Json | Set-Content (Join-Path $runDirectory 'layout.json')
     Write-Host 'Menu: 1/Enter = AnkhTech WinPE 10; 2 = EFI Variable Tool v3 (review or clear all).'
     Write-Host 'EFI tool: Y immediately deletes the displayed variable. NO BACKUPS. Firmware protections remain.'
     if ($ValidateOnly) {
@@ -247,23 +364,13 @@ try {
     # The only disk wipe in the installer, gated by identity checks and typed confirmation.
     Clear-Disk -Number $DiskNumber -RemoveData -RemoveOEM -Confirm:$false
     Initialize-Disk -Number $DiskNumber -PartitionStyle MBR | Out-Null
-    $partition = New-Partition -DiskNumber $DiskNumber -Size 8GB -AssignDriveLetter
-    $null = $partition | Format-Volume -FileSystem NTFS -NewFileSystemLabel ANKHTECH -Confirm:$false
-    $ankhRoot = $partition.DriveLetter + ':\'
-    $remaining = (Get-Disk -Number $DiskNumber).LargestFreeExtent
-    $toolsBytes = [math]::Floor(($remaining - 512MB - 1MB) / 1MB) * 1MB
-    if ($toolsBytes -lt 8GB) {
-        throw 'Unexpected remaining USB capacity.'
-    }
-    $partition = New-Partition -DiskNumber $DiskNumber -Size $toolsBytes -AssignDriveLetter
-    $null = $partition | Format-Volume -FileSystem NTFS -NewFileSystemLabel TOOLS_ISOS -Confirm:$false
-    $storageRoot = $partition.DriveLetter + ':\'
-    $partition = New-Partition -DiskNumber $DiskNumber -UseMaximumSize -AssignDriveLetter
-    $null = $partition | Format-Volume -FileSystem FAT32 -NewFileSystemLabel EFI_BOOT -Confirm:$false
-    $efiRoot = $partition.DriveLetter + ':\'
+    $roots = New-UsbPartitions $DiskNumber $layout
+    $ankhRoot = $roots.AnkhRoot
+    $storageRoot = $roots.StorageRoot
+    $efiRoot = $roots.EfiRoot
 
     # Install WinPE and put the same menu, tool, and custom list on both
-    # bootable partitions. The middle partition remains available for user files.
+    # bootable partitions. Optional tools storage remains available for user files.
     Write-Host 'Copying WinPE 10 and shared programs; WinPE 11 is excluded...'
     Copy-Tree $isoRoot $ankhRoot (Join-Path $runDirectory 'copy.log') -ExcludeWin11
     Copy-Tree (Join-Path $isoRoot 'efi') (Join-Path $efiRoot 'efi') (Join-Path $runDirectory 'copy.log')
@@ -317,13 +424,14 @@ try {
         ankh = $ankhRoot
         tools = $storageRoot
         efi = $efiRoot
+        layout = $layout
         isoFilesHashVerified = $verified
         windows11Included = $false
         firmwareVariablesModified = $false
         bootTested = $false
     } | ConvertTo-Json | Set-Content (Join-Path $runDirectory 'result.json')
     Write-Host "SETUP COMPLETE. AnkhTech: $ankhRoot  Storage: $storageRoot  EFI: $efiRoot" -ForegroundColor Green
-    Write-Host 'Safely eject, then boot the USB in UEFI mode. The custom menu is unsigned; Secure Boot may reject it.'
+    Write-Host 'Safely eject, then boot the USB in UEFI mode. Disable Secure Boot before using the unsigned EFI menu and variable-removal tool.'
 } catch {
     Write-Host "FAILED: $($_.Exception.Message)" -ForegroundColor Red
     if ($destructiveStarted) {

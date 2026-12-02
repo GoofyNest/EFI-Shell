@@ -47,5 +47,23 @@
     "payloadExecutablesUnchanged": true,
     "firmwareBootTested": false,
     "usbModified": false
+  },
+  "usbLayoutUpdate": {
+    "date": "2026-12-02",
+    "change": "Payload-aware USB layouts, selectable total space and optional tools storage",
+    "powershell": "5.1",
+    "setupChecks": 50,
+    "updaterChecks": 31,
+    "marketedUsbGB": [
+      8,
+      12,
+      16,
+      32,
+      64
+    ],
+    "firmwareBootTested": false,
+    "freshUsbInstallTested": false,
+    "usbModified": false,
+    "payloadExecutablesUnchanged": true
   }
 }

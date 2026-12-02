@@ -4,6 +4,8 @@ A Windows installer that prepares a USB drive with AnkhTech WinPE 10, a USB boot
 
 **Bring your own `AnkhTech.WinPE.V15.iso`. The ISO is not included.**
 
+[AnkhTech ISO download (external)](https://gofile.io/d/FcJubA) · [EFI-Shell on GitHub](https://github.com/GoofyNest/EFI-Shell)
+
 > [!WARNING]
 > Setup erases **all existing partitions and files on the selected USB**. The USB is not backed up.
 >
@@ -17,10 +19,10 @@ A Windows installer that prepares a USB drive with AnkhTech WinPE 10, a USB boot
 - Windows PowerShell 5.1
 - Administrator rights
 - An x64 UEFI computer
-- A spare USB drive: **32 GB recommended**, with at least **20 GiB usable capacity**
+- A spare USB drive: **8, 12, 16, 32 or 64 GB**, provided the selected ISO contents fit; **32 GB recommended**
 - Your own `AnkhTech.WinPE.V15.iso`
 
-The custom boot menu and EFI tool are unsigned, so Secure Boot may reject them. The installer does not change firmware settings.
+**Disable Secure Boot in your UEFI/BIOS before booting this USB and removing EFI variables.** The custom boot menu and EFI tool are unsigned. The installer does not change firmware settings.
 
 ## Getting started
 
@@ -29,8 +31,19 @@ The custom boot menu and EFI tool are unsigned, so Secure Boot may reject them. 
 3. Connect the spare USB drive.
 4. Right-click **`Start-Setup.cmd`** and choose **Run as administrator**.
 5. Enter the ISO path and the USB disk number shown by the installer.
-6. Carefully check the USB model, serial number, and existing partitions. To confirm, type `ERASE DISK` followed by the displayed disk number—for example, `ERASE DISK 3`. Confirm only when you have identified the correct USB.
-7. Wait for **SETUP COMPLETE**, safely eject the USB, and boot it in **UEFI mode**.
+6. Choose how much USB space to use. Press **Enter** for the whole drive, or enter a size in **GiB**. Setup measures the ISO and rejects sizes that are too small before erasing anything.
+7. When asked about a separate tools partition, press **Enter / N** to skip it, or **Y** to create it. Enter its size in GiB (for example **0.5** or **1**), or enter **Remaining** to use all space left after the minimum WinPE and EFI partitions.
+8. Carefully check the USB model, serial number, existing partitions and proposed sizes. Type `ERASE DISK` followed by the displayed disk number—for example, `ERASE DISK 3`. **This erases the entire selected USB even if you only allocate part of its space.**
+9. Wait for **SETUP COMPLETE**, safely eject the USB, disable Secure Boot, and boot it in **UEFI mode**.
+
+## Steps after preparing the USB
+
+1. Restart the PC with **Secure Boot disabled**.
+2. Boot from the USB's **UEFI** entry, then press **2** for the EFI Variable Tool.
+3. Review and remove the intended EFI variables. Review mode uses **Y** to delete, **N / Enter** to skip and **Q** to finish. Read the recovery warning above before any deletion; **Clear ALL** is irreversible and can prevent boot or POST.
+4. Remove the USB after the operation finishes.
+5. Press **CTRL + ALT + DELETE** to restart.
+6. Boot into your new Windows installation. If its boot entry was removed, use your firmware's boot menu or Windows boot-repair tools.
 
 ## USB layout
 
@@ -38,9 +51,11 @@ Setup creates an **MBR** partition layout:
 
 | Partition | Size | Filesystem | Contents |
 | --- | --- | --- | --- |
-| `ANKHTECH` | 8 GiB | NTFS | WinPE 10 and shared ISO programs; WinPE 11 is excluded |
-| `TOOLS_ISOS` | Remaining space | NTFS | Your tools and Windows installation ISOs |
-| `EFI_BOOT` | About 512 MiB | FAT32 | Boot files, boot menu, and EFI Variable Tool |
+| `ANKHTECH` | Selected space minus EFI and optional tools storage | NTFS | WinPE 10 and shared ISO programs; WinPE 11 is excluded |
+| `TOOLS_ISOS` (optional) | Your choice, at least 0.25 GiB | NTFS | Your tools and Windows installation ISOs |
+| `EFI_BOOT` | At least 512 MiB, grows if boot files require it | FAT32 | Boot files, boot menu, and EFI Variable Tool |
+
+The installer accounts for the actual disk capacity, ISO file sizes, free-space allowance and partition alignment. An advertised **8 GB** drive has about **7.45 GiB**, so choose **Enter / whole drive** rather than typing `8`. Smaller drives work only if the selected payload fits. WinPE gets at least its payload size plus the larger of 256 MiB or 10% free space. Space outside your chosen total stays unallocated; existing data there is still erased. Without a separate tools partition, there are only two partitions.
 
 Storing a Windows ISO on `TOOLS_ISOS` does **not** add it to the boot menu.
 
@@ -164,11 +179,19 @@ Replace the ISO path and `NUMBER` with your actual values:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Setup-USB.ps1 -IsoPath "C:\path\AnkhTech.WinPE.V15.iso" -DiskNumber NUMBER -ValidateOnly
 ```
 
+To preview a layout using 12 GiB total with 1 GiB for tools (on a drive with enough capacity):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Setup-USB.ps1 -IsoPath "C:\path\AnkhTech.WinPE.V15.iso" -DiskNumber NUMBER -UseGiB 12 -ToolsSize 1 -ValidateOnly
+```
+
+`-UseGiB 0` uses the whole drive. `-ToolsSize None` skips tools storage; `-ToolsSize Remaining` gives it the space left after minimum WinPE and EFI allocations. Interactive setup asks these questions by default. Validation defaults to the whole drive without tools storage unless sizes are supplied, and saves `layout.json` alongside the local log. Remove `-ValidateOnly` to prepare the USB; the exact erase confirmation is still required.
+
 ## Validation status
 
 - EFI Variable Tool: **185 mocked checks passed**, including bulk-mode confirmation, cancellation, all-name enumeration, firmware refusal, protected variables and incomplete enumeration.
 - Boot menu: **35 mocked checks passed**.
-- Installer: **13 checks passed**, covering syntax, target guards, and custom-list copying.
+- Installer: **50 checks passed on Windows PowerShell 5.1**, covering 8/12/16/32/64 GB layouts, payload fit, selected sizes, optional tools storage, input retries, mocked partition creation, syntax, target guards and custom-list copying.
 - USB updater: **31 checks passed** using synthetic disks/files, including repeat updates, custom-list preservation, backups, rollback, identity guards and unsupported-loader rejection.
 - ISO preflight was checked during an earlier package validation.
 
