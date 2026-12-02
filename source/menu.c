@@ -143,7 +143,7 @@ EFI_STATUS EFIAPI EfiMain(EFI_HANDLE parent, EFI_SYSTEM_TABLE *systemTable) {
         print_text(
             systemTable,
             L"\r\n              USB BOOT MENU\r\n\r\n  [1] AnkhTech WinPE 10\r\n\r\n  [2] EFI "
-            L"Variable Tool\r\n      Y deletes each variable immediately. NO BACKUPS.\r\n\r\n  "
+            L"Variable Tool\r\n      Review variables or clear ALL (DANGER). NO BACKUPS.\r\n\r\n  "
             L"Enter = AnkhTech     Esc = Return to firmware\r\n\r\n  Select 1 or 2: ");
         EFI_INPUT_KEY pressedKey = read_key(systemTable);
         if (pressedKey.ScanCode == 0x17) {

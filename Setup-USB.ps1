@@ -160,9 +160,9 @@ try {
     foreach ($name in @('menu.efi', 'EfiVarReview.efi')) {
         $file = Join-Path $packageRoot "payload\$name"
         $expected = if ($name -eq 'menu.efi') {
-            '62D76640057EE7BBDC6BA938E2ED918B4AC35742AF41064568C23B7FEF6E474C'
+            '5D56D724C612A74C0C6003DDC82A43172D0A0D984EC47D620D3E97E7659E3E05'
         } else {
-            'BA172EF4D49B1AE27054C6FF2328D92BE3CB8E2269CF099A0C705EB77AAF7F1B'
+            '86E0FDBB2C82F92CC7CB2AFB79B7156316EF6CB8855F602C3038BC247DDE2D0D'
         }
         if ((Get-FileHash -LiteralPath $file).Hash -ne $expected) {
             throw "Package file failed integrity check: $name"
@@ -229,7 +229,7 @@ try {
     Write-Host "TARGET: Disk $DiskNumber | $($selectedDisk.FriendlyName) | Serial: $($selectedDisk.SerialNumber)" -ForegroundColor Yellow
     Get-Partition -DiskNumber $DiskNumber -ErrorAction SilentlyContinue | Select-Object PartitionNumber, DriveLetter, Size | Format-Table | Out-Host
     Write-Host ('New MBR layout: ANKHTECH 8 GiB NTFS; TOOLS_ISOS about {0:N1} GiB NTFS; EFI_BOOT about 512 MiB FAT32.' -f ($layout.ToolsEstimate / 1GB))
-    Write-Host 'Menu: 1/Enter = AnkhTech WinPE 10; 2 = EFI Variable Tool v2.'
+    Write-Host 'Menu: 1/Enter = AnkhTech WinPE 10; 2 = EFI Variable Tool v3 (review or clear all).'
     Write-Host 'EFI tool: Y immediately deletes the displayed variable. NO BACKUPS. Firmware protections remain.'
     if ($ValidateOnly) {
         Write-Host 'VALIDATION ONLY: no USB files, partitions or boot configuration changed.'

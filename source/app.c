@@ -4,7 +4,7 @@
 #include <Protocol/LoadedImage.h>
 #include <Protocol/SimpleFileSystem.h>
 
-#define MAX_RECORDS 512
+#define MAX_RECORDS 4096
 #define MAX_NAME_BYTES 65536
 #define MAX_DATA_BYTES (1024 * 1024)
 #define MAX_TOTAL_BYTES (32 * 1024 * 1024)
@@ -296,7 +296,7 @@ static EFI_STATUS add_record(CHAR16 *name, EFI_GUID *guid) {
     return EFI_SUCCESS;
 }
 
-static EFI_STATUS enumerate_records(VOID) {
+static EFI_STATUS enumerate_records(BOOLEAN allVariables) {
     CHAR16 *name = allocate_pool(MAX_NAME_BYTES);
     EFI_GUID guid = {0};
     EFI_STATUS status;
@@ -320,7 +320,7 @@ static EFI_STATUS enumerate_records(VOID) {
             status = EFI_COMPROMISED_DATA;
             break;
         }
-        if (matches_variable_name(name)) {
+        if (allVariables || matches_variable_name(name)) {
             status = add_record(name, &guid);
             if (EFI_ERROR(status)) {
                 break;
@@ -330,6 +330,9 @@ static EFI_STATUS enumerate_records(VOID) {
     free_pool(name);
     if (EFI_ERROR(status)) {
         return status;
+    }
+    if (allVariables) {
+        return EFI_SUCCESS;
     }
     // Direct read as well as enumeration: boot-service-only variable may be present here.
     UINTN size = 0;
@@ -433,7 +436,7 @@ static EFI_STATUS open_log_storage(EFI_HANDLE image) {
     }
     return append_log_text(
         L"\xFEFF"
-        L"EfiVarReview v2 - UTF-16LE log. No variable-data backups. Explicit user preference.\r\n");
+        L"EfiVarReview v3 - UTF-16LE log. No variable-data backups.\r\n");
 }
 
 static EFI_STATUS verify_record_unchanged(VARIABLE_RECORD *record) {
@@ -504,31 +507,98 @@ static VOID print_decimal(UINTN value) {
     print_text(buffer + position);
 }
 
+static BOOLEAN confirm_clear_all(VOID) {
+    static const CHAR16 confirmation[] = L"DELETE ALL";
+    CHAR16 input[32];
+    UINTN length = 0;
+    BOOLEAN overflow = FALSE;
+    print_text(
+        L"\r\nWARNING: CLEAR ALL EFI VARIABLES\r\n"
+        L"This can erase boot entries and firmware settings and leave your PC\r\n"
+        L"unable to boot or POST. NO VARIABLE BACKUP. No undo.\r\n"
+        L"Have the correct BIOS ROM for your exact board/model/revision ready.\r\n"
+        L"Make sure your board supports Q-Flash Plus / BIOS Flashback or an\r\n"
+        L"equivalent recovery method that works when the PC cannot POST.\r\n"
+        L"Ordinary Q-Flash is not the same as Q-Flash Plus. Check your manual.\r\n"
+        L"You may need to clear CMOS (jumper/button or battery removal),\r\n"
+        L"following the board manual with power disconnected. CMOS reset or\r\n"
+        L"a BIOS reflash is NOT guaranteed to restore deleted variables.\r\n"
+        L"All exposed names/GUIDs are included; protected/unreadable variables\r\n"
+        L"are blocked and firmware may reject or recreate others.\r\n"
+        L"Type DELETE ALL then Enter to proceed; Esc or any other text cancels: ");
+    systemTable->ConIn->Reset(systemTable->ConIn, FALSE);
+    for (;;) {
+        EFI_INPUT_KEY key;
+        UINTN eventIndex;
+        if (EFI_ERROR(systemTable->ConIn->ReadKeyStroke(systemTable->ConIn, &key))) {
+            bootServices->WaitForEvent(1, &systemTable->ConIn->WaitForKey, &eventIndex);
+            continue;
+        }
+        if (key.ScanCode == 0x17) {
+            print_text(L"\r\n");
+            return FALSE;
+        }
+        if (key.UnicodeChar == '\r') {
+            print_text(L"\r\n");
+            return !overflow && length == utf16_length(confirmation) &&
+                   bytes_equal(input, confirmation, length * sizeof(CHAR16));
+        }
+        if (key.UnicodeChar == '\b' && length) {
+            length--;
+            print_text(L"\b \b");
+        } else if (key.UnicodeChar >= 32) {
+            if (length < sizeof(input) / sizeof(input[0])) {
+                input[length++] = key.UnicodeChar;
+                CHAR16 echo[] = {key.UnicodeChar, 0};
+                print_text(echo);
+            } else {
+                overflow = TRUE;
+            }
+        }
+    }
+}
+
 EFI_STATUS EFIAPI EfiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *table) {
     systemTable = table;
     bootServices = systemTable->BootServices;
     runtimeServices = systemTable->RuntimeServices;
     UINTN attempted = 0, deleted = 0, failed = 0, skipped = 0, blocked = 0;
-    print_text(
-        L"\r\nEFI Variable Review v2 (x64)\r\nY DELETES THE DISPLAYED VARIABLE IMMEDIATELY. No "
-        L"final confirmation.\r\nN/Enter skips. Q stops; previous deletions remain. NO "
-        L"BACKUPS.\r\nLogging is optional: write failures do not prevent deletion.\r\nMatches "
-        L"HardwareReport names plus ALL Boot0000-BootFFFF entries.\r\nFirmware protections are "
-        L"respected. This does not change the TPM EK.\r\n\r\n");
-    // Load optional additions before collecting the complete review list.
-    EFI_STATUS status = load_custom_names(image);
-    if (status == EFI_NOT_FOUND) {
-        print_text(L"No efi-vars.txt beside this tool; using built-in matches.\r\n");
-    } else if (EFI_ERROR(status)) {
-        print_text(L"Custom list unreadable or invalid (0x");
-        print_hex(status, 16);
-        print_text(L"); using built-in matches only.\r\n");
-    } else {
-        print_text(L"Additional exact names loaded from efi-vars.txt: ");
-        print_decimal(customNameCount);
-        print_text(L"\r\n");
+    print_text(L"\r\nEFI Variable Tool v3 (x64)\r\n"
+               L"[1/Enter] Review matching variables individually\r\n"
+               L"[2] Clear ALL EFI variables (DANGER; confirmation required)\r\n"
+               L"[Q] Return to boot menu\r\nSelect: ");
+    systemTable->ConIn->Reset(systemTable->ConIn, FALSE);
+    CHAR16 mode;
+    do {
+        mode = ascii_lower(read_key());
+    } while (mode != '1' && mode != '2' && mode != 'q' && mode != '\r');
+    if (mode == 'q') {
+        return EFI_SUCCESS;
     }
-    status = enumerate_records();
+    BOOLEAN allVariables = mode == '2';
+    EFI_STATUS status;
+    if (!allVariables) {
+        print_text(
+            L"\r\nY DELETES THE DISPLAYED VARIABLE IMMEDIATELY. No "
+            L"final confirmation.\r\nN/Enter skips. Q stops; previous deletions remain. NO "
+            L"BACKUPS.\r\nLogging is optional: write failures do not prevent deletion.\r\nMatches "
+            L"HardwareReport names plus ALL Boot0000-BootFFFF entries.\r\nFirmware protections are "
+            L"respected. This does not change the TPM EK.\r\n\r\n");
+        // Load optional additions before collecting the complete review list.
+        status = load_custom_names(image);
+        if (status == EFI_NOT_FOUND) {
+            print_text(L"No efi-vars.txt beside this tool; using built-in matches.\r\n");
+        } else if (EFI_ERROR(status)) {
+            print_text(L"Custom list unreadable or invalid (0x");
+            print_hex(status, 16);
+            print_text(L"); using built-in matches only.\r\n");
+        } else {
+            print_text(L"Additional exact names loaded from efi-vars.txt: ");
+            print_decimal(customNameCount);
+            print_text(L"\r\n");
+        }
+    }
+    status = enumerate_records(allVariables);
     if (EFI_ERROR(status)) {
         print_text(L"Enumeration incomplete; deletion disabled. Status 0x");
         print_hex(status, 16);
@@ -538,6 +608,15 @@ EFI_STATUS EFIAPI EfiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *table) {
         print_text(L"No matching variables exposed by firmware.\r\n");
         goto finish;
     }
+    if (allVariables) {
+        print_text(L"\r\nVariables collected: ");
+        print_decimal(recordCount);
+        print_text(L"\r\n");
+        if (!confirm_clear_all()) {
+            print_text(L"Cancelled. No variables deleted.\r\n");
+            goto finish;
+        }
+    }
     status = open_log_storage(image);
     loggingEnabled = !EFI_ERROR(status);
     if (!loggingEnabled) {
@@ -545,7 +624,7 @@ EFI_STATUS EFIAPI EfiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *table) {
         print_hex(status, 16);
         print_text(L"). Continuing WITHOUT a saved log.\r\n");
     }
-    // Review one variable at a time. Only Y reaches the deletion function.
+    // Bulk mode requires the typed confirmation above; review mode requires Y.
     for (UINTN i = 0; i < recordCount; i++) {
         VARIABLE_RECORD *record = &records[i];
         print_text(L"\r\n[");
@@ -561,22 +640,24 @@ EFI_STATUS EFIAPI EfiMain(EFI_HANDLE image, EFI_SYSTEM_TABLE *table) {
             print_text(L"\r\n");
             continue;
         }
-        // Discard queued input so a previous keypress does not select the next variable.
-        systemTable->ConIn->Reset(systemTable->ConIn, FALSE);
-        print_text(L"Delete THIS variable NOW? Y=delete, N/Enter=skip, Q=stop: ");
-        CHAR16 answer;
-        do {
-            answer = ascii_lower(read_key());
-        } while (answer != 'y' && answer != 'n' && answer != 'q' && answer != '\r');
-        print_text(L"\r\n");
-        if (answer == 'q') {
-            print_text(L"Stopped by user.\r\n");
-            break;
-        }
-        if (answer != 'y') {
-            skipped++;
-            print_text(L"Skipped.\r\n");
-            continue;
+        if (!allVariables) {
+            // Discard queued input so a previous keypress does not select the next variable.
+            systemTable->ConIn->Reset(systemTable->ConIn, FALSE);
+            print_text(L"Delete THIS variable NOW? Y=delete, N/Enter=skip, Q=stop: ");
+            CHAR16 answer;
+            do {
+                answer = ascii_lower(read_key());
+            } while (answer != 'y' && answer != 'n' && answer != 'q' && answer != '\r');
+            print_text(L"\r\n");
+            if (answer == 'q') {
+                print_text(L"Stopped by user.\r\n");
+                break;
+            }
+            if (answer != 'y') {
+                skipped++;
+                print_text(L"Skipped.\r\n");
+                continue;
+            }
         }
         BOOLEAN hadLogBeforeDeletion = loggingEnabled;
         attempted++;
@@ -622,5 +703,8 @@ finish:
         free_pool(records[i].name);
         free_pool(records[i].data);
     }
+    recordCount = snapshotBytes = 0;
+    actionLog = logDirectory = logVolume = 0;
+    loggingEnabled = FALSE;
     return EFI_SUCCESS;
 }

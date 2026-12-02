@@ -8,6 +8,8 @@ A Windows installer that prepares a USB drive with AnkhTech WinPE 10, a USB boot
 > Setup erases **all existing partitions and files on the selected USB**. The USB is not backed up.
 >
 > In the EFI Variable Tool, pressing **Y immediately deletes the displayed variable**, with no final confirmation or variable-data backup. Deleting boot entries can remove operating-system boot choices.
+>
+> **Clear ALL EFI variables can leave the PC unable to boot or POST.** Have the correct BIOS ROM for your exact motherboard/model/revision ready, and make sure the board supports **Q-Flash Plus / BIOS Flashback** or an equivalent recovery method that works without POST. Ordinary Q-Flash is not Q-Flash Plus. You may need to clear CMOS using the board's documented button/jumper or battery procedure, with power disconnected. CMOS reset or reflashing is **not guaranteed** to restore deleted variables.
 
 ## Requirements
 
@@ -42,6 +44,28 @@ Setup creates an **MBR** partition layout:
 
 Storing a Windows ISO on `TOOLS_ISOS` does **not** add it to the boot menu.
 
+## Update an existing AnkhTech USB (no format)
+
+Use **`Start-Update.cmd`**, not `Start-Setup.cmd`, to add or update our EFI menu and variable tool on an existing extracted AnkhTech WinPE 10 USB.
+
+1. Extract this package onto your Windows drive and connect the existing USB.
+2. Right-click **`Start-Update.cmd`** and choose **Run as administrator**.
+3. Select the USB disk number and review the listed destination files.
+4. Type **`UPDATE DISK N`**, replacing `N` with the displayed disk number.
+5. Safely eject and boot the USB in UEFI mode. Select **2** for the EFI Variable Tool.
+
+No ISO is needed. The updater preserves partitions, WinPE files, existing BCD boot configuration, user files and existing `efi-vars.txt` lists. It saves the original Windows EFI loader at `EFI\AnkhTech\BOOTX64.EFI` before installing our menu. A repeat update keeps that saved loader. Both recognized boot partitions are updated when they have drive letters.
+
+Supported: an extracted AnkhTech WinPE 10 installation with `sources\AnkhTechWinPE10.wim` on the same USB, and a Microsoft-signed original x64 Windows EFI loader or our existing menu, with an existing BCD store. The WinPE and EFI partitions need drive letters. Unrecognized bootloaders, ISO-only/Ventoy setups, and layouts without those files are rejected. Rufus's separate UEFI:NTFS helper partition is left alone. The unsigned custom menu may be rejected by Secure Boot.
+
+Before writing, the updater saves replaced files plus a `restore-manifest.json` under `%LOCALAPPDATA%\AnkhTechUsbUpdate`. It verifies copied hashes and attempts rollback on failure. If the USB disconnects or recovery fails, reconnect the same USB and use the manifest to restore the saved files to their recorded paths; files marked `Existed: false` were newly added. Keep this backup until you have boot-tested the updated USB. The backup covers replaced USB files, **not firmware variables**.
+
+To inspect compatibility and the planned files without writing to the USB:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Update-USB.ps1 -DiskNumber NUMBER -ValidateOnly
+```
+
 ## Boot menu
 
 | Key | Action |
@@ -53,7 +77,19 @@ The EFI Variable Tool is not a general-purpose EFI shell.
 
 ## EFI Variable Tool
 
-The tool lists matching variables for individual review.
+The tool first offers these modes:
+
+| Key | Action |
+| --- | --- |
+| **1** or **Enter** | Review matching variables individually |
+| **2** | Clear ALL EFI variables; show the recovery warning and require typing `DELETE ALL` followed by Enter |
+| **Q** | Return to the boot menu |
+
+Clear-all mode is a built-in bulk deletion operation, similar in scope to `dmpstore -all -d`; it does not launch a shell command. It collects every exposed name/GUID regardless of the matching rules or custom list, then attempts deletion after confirmation. There are no per-variable prompts in this mode. Esc or any text other than the exact confirmation cancels without deleting variables.
+
+Authenticated variables and read errors are blocked. Firmware can refuse deletion or recreate variables; the final counts distinguish deleted, failed and blocked entries. A successful attempt is checked for absence. A snapshot is collected before any deletion; incomplete enumeration or more than 4,096 records aborts the operation. Snapshot limits are 1 MiB per variable and 32 MiB total; unreadable or oversized records are blocked. This is best effort, not a guarantee of an empty variable store.
+
+For individual review, the keys are:
 
 | Key | Action |
 | --- | --- |
@@ -130,10 +166,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Setup-USB.ps1 -IsoPath "C:
 
 ## Validation status
 
-- EFI Variable Tool: **149 mocked checks passed**.
+- EFI Variable Tool: **185 mocked checks passed**, including bulk-mode confirmation, cancellation, all-name enumeration, firmware refusal, protected variables and incomplete enumeration.
 - Boot menu: **35 mocked checks passed**.
 - Installer: **13 checks passed**, covering syntax, target guards, and custom-list copying.
-- The readability cleanup produced byte-identical compiled EFI code and data compared with the previous source.
+- USB updater: **31 checks passed** using synthetic disks/files, including repeat updates, custom-list preservation, backups, rollback, identity guards and unsupported-loader rejection.
 - ISO preflight was checked during an earlier package validation.
 
 **A complete fresh-USB installation and firmware boot test have not been performed for this packaged installer.** Mock tests do not establish compatibility with actual firmware. Boot compatibility can vary, and a failed installation may leave the USB partially prepared.
@@ -145,6 +181,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Setup-USB.ps1 -IsoPath "C:
 | `Start-Setup.cmd` | Windows setup launcher |
 | `Setup-USB.ps1` | USB installer |
 | `Test-Setup.ps1` | Installer checks |
+| `Start-Update.cmd` / `Update-USB.ps1` | Update an existing extracted AnkhTech USB without formatting |
+| `Test-Update.ps1` | Updater checks using synthetic disks/files |
 | `payload/` | EFI executables and editable custom variable list |
 | `source/` | C source, mock tests, build scripts, and EDK2 headers/provenance |
 | `.clang-format` | C formatting rules |
@@ -160,3 +198,5 @@ See [the source guide](source/README.txt) for the code layout, review flow, form
 - **OpenAI Codex (AI assistant)** — assistance with implementation, code cleanup, mock tests, and documentation.
 
 AnkhTech WinPE and the bundled EDK2 headers are third-party components; credit belongs to their respective authors. See [EDK2 header provenance](source/HEADER_SOURCE.txt).
+
+Reference: [UEFI Shell specification (`dmpstore`)](https://uefi.org/sites/default/files/resources/UEFI_Shell_2_2.pdf), [Gigabyte Q-Flash and Q-Flash Plus](https://download.gigabyte.com/FileList/Manual/mb_manual_intel700-X-features_e_n.pdf), and [ASUS CMOS reset guidance](https://www.asus.com/global/support/faq/1040820/). Always follow the recovery instructions for your exact board.

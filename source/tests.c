@@ -1,4 +1,4 @@
-// Host-only tests. All firmware services are mocks; never invokes EfiMain.
+// Host-only tests. EfiMain is exercised only with mocked firmware services.
 #include <stdlib.h>
 #include <stdio.h>
 #undef NULL
@@ -234,6 +234,147 @@ static VOID test_custom_names(VOID) {
     customNameCount = 0;
 }
 
+static EFI_SYSTEM_TABLE bulkTable;
+static EFI_SIMPLE_TEXT_INPUT_PROTOCOL bulkInput;
+static EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL bulkOutput;
+static const CHAR16 *bulkKeys;
+static UINTN bulkKeyIndex, bulkEnumIndex;
+static BOOLEAN bulkPresent[3], bulkEnumFailure, sawRecoveryWarning;
+static UINTN bulkWrites;
+static CHAR16 *bulkNames[] = {L"UnrelatedVendorSetting", L"BootOrder", L"PK"};
+
+static EFI_STATUS EFIAPI bulk_print(EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *out, CHAR16 *text) {
+    (void)out;
+    for (UINTN i = 0; text[i]; i++) {
+        if (starts_with_ignore_case(text + i, L"Q-Flash Plus / BIOS Flashback")) {
+            sawRecoveryWarning = TRUE;
+        }
+    }
+    return EFI_SUCCESS;
+}
+
+static EFI_STATUS EFIAPI bulk_reset(EFI_SIMPLE_TEXT_INPUT_PROTOCOL *in, BOOLEAN extended) {
+    (void)in;
+    (void)extended;
+    return EFI_SUCCESS;
+}
+
+static EFI_STATUS EFIAPI bulk_read_key(EFI_SIMPLE_TEXT_INPUT_PROTOCOL *in, EFI_INPUT_KEY *key) {
+    (void)in;
+    if (!bulkKeys[bulkKeyIndex]) {
+        fprintf(stderr, "Mock key sequence exhausted\n");
+        exit(2);
+    }
+    key->UnicodeChar = bulkKeys[bulkKeyIndex++];
+    key->ScanCode = key->UnicodeChar == 27 ? 0x17 : 0;
+    return EFI_SUCCESS;
+}
+
+static EFI_STATUS EFIAPI bulk_handle(EFI_HANDLE h, EFI_GUID *g, VOID **p) {
+    (void)h;
+    (void)g;
+    (void)p;
+    return EFI_UNSUPPORTED;
+}
+
+static EFI_STATUS EFIAPI bulk_next(UINTN *size, CHAR16 *name, EFI_GUID *guid) {
+    if (bulkEnumFailure && bulkEnumIndex == 1) {
+        return EFI_DEVICE_ERROR;
+    }
+    if (bulkEnumIndex == 3) {
+        return EFI_NOT_FOUND;
+    }
+    CHAR16 *next = bulkNames[bulkEnumIndex++];
+    *size = (utf16_length(next) + 1) * sizeof(CHAR16);
+    memcpy(name, next, *size);
+    memset(guid, 0, sizeof(*guid));
+    return EFI_SUCCESS;
+}
+
+static UINTN bulk_index(CHAR16 *name) {
+    for (UINTN i = 0; i < 3; i++) {
+        if (utf16_length(name) == utf16_length(bulkNames[i]) &&
+            bytes_equal(name, bulkNames[i], utf16_length(name) * sizeof(CHAR16))) {
+            return i;
+        }
+    }
+    return 3;
+}
+
+static EFI_STATUS EFIAPI bulk_get(CHAR16 *name, EFI_GUID *guid, UINT32 *attrs, UINTN *size, VOID *data) {
+    (void)guid;
+    UINTN index = bulk_index(name);
+    if (index == 3 || !bulkPresent[index]) {
+        return EFI_NOT_FOUND;
+    }
+    *attrs = index == 2 ? 0x27 : 7;
+    if (*size < 4) {
+        *size = 4;
+        return EFI_BUFFER_TOO_SMALL;
+    }
+    *size = 4;
+    memcpy(data, liveData, 4);
+    return EFI_SUCCESS;
+}
+
+static EFI_STATUS EFIAPI bulk_set(CHAR16 *name, EFI_GUID *guid, UINT32 attrs, UINTN size, VOID *data) {
+    (void)guid;
+    bulkWrites++;
+    UINTN index = bulk_index(name);
+    CHECK(index < 2);
+    CHECK(attrs == 7 && size == 0 && data == 0);
+    if (index == 1) {
+        return EFI_WRITE_PROTECTED;
+    }
+    bulkPresent[index] = FALSE;
+    return EFI_SUCCESS;
+}
+
+static VOID run_bulk(const CHAR16 *keys, BOOLEAN enumFailure) {
+    bulkKeys = keys;
+    bulkKeyIndex = bulkEnumIndex = bulkWrites = 0;
+    bulkEnumFailure = enumFailure;
+    sawRecoveryWarning = FALSE;
+    for (UINTN i = 0; i < 3; i++) {
+        bulkPresent[i] = TRUE;
+    }
+    CHECK(EfiMain((VOID *)1, &bulkTable) == EFI_SUCCESS);
+    CHECK(recordCount == 0 && snapshotBytes == 0);
+}
+
+static VOID test_bulk_flow(VOID) {
+    bulkTable.BootServices = &mockBootServices;
+    bulkTable.RuntimeServices = &mockRuntimeServices;
+    bulkTable.ConIn = &bulkInput;
+    bulkTable.ConOut = &bulkOutput;
+    bulkInput.Reset = bulk_reset;
+    bulkInput.ReadKeyStroke = bulk_read_key;
+    bulkOutput.OutputString = bulk_print;
+    mockBootServices.HandleProtocol = bulk_handle;
+    mockRuntimeServices.GetNextVariableName = bulk_next;
+    mockRuntimeServices.GetVariable = bulk_get;
+    mockRuntimeServices.SetVariable = bulk_set;
+    run_bulk(L"2\rx", FALSE);
+    CHECK(bulkWrites == 0 && sawRecoveryWarning);
+    run_bulk(L"2DELETE ALLX\rx", FALSE);
+    CHECK(bulkWrites == 0);
+    run_bulk(L"2\x1b" L"x", FALSE);
+    CHECK(bulkWrites == 0);
+    run_bulk(L"2delete all\rx", FALSE);
+    CHECK(bulkWrites == 0);
+    run_bulk(L"2DELETE ALL\rx", FALSE);
+    CHECK(sawRecoveryWarning && bulkWrites == 2);
+    CHECK(!bulkPresent[0] && bulkPresent[1] && bulkPresent[2]);
+    run_bulk(L"2DELETE ALLX\b\rx", FALSE);
+    CHECK(bulkWrites == 2);
+    run_bulk(L"2x", TRUE);
+    CHECK(bulkWrites == 0 && !sawRecoveryWarning);
+    run_bulk(L"1x", FALSE);
+    CHECK(bulkWrites == 0); // Default matching excludes all three bulk-only names.
+    run_bulk(L"qx", FALSE);
+    CHECK(bulkWrites == 0 && bulkEnumIndex == 0);
+}
+
 int main(void) {
     bootServices = &mockBootServices;
     runtimeServices = &mockRuntimeServices;
@@ -367,6 +508,7 @@ int main(void) {
     refuseDeletion = FALSE;
     CHECK(delete_selected_record(&record) == EFI_SUCCESS);
     CHECK(!variablePresent);
+    test_bulk_flow();
     printf("%u checks, %u failures. Mock firmware only.\n", totalChecks, failedChecks);
     return failedChecks ? 1 : 0;
 }

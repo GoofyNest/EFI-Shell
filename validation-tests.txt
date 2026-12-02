@@ -1,1 +1,9 @@
-13 checks passed; no disk formatting or firmware-variable changes.
+Validation for EFI Variable Tool v3 and existing-USB updater (2026-12-02)
+185 EFI variable-tool checks passed; mocked firmware only.
+35 boot-menu checks passed; mocked firmware only.
+13 installer checks passed under Windows PowerShell 5.1.
+31 updater checks passed under Windows PowerShell 5.1; synthetic disks/files only.
+Both rebuilt binaries verified as x64 PE EFI applications (subsystem 10).
+Compiler: Zig 0.14.1; -Wall -Wextra -Werror.
+No physical USB update, firmware boot test, or real firmware-variable deletion performed.
+validation.json and validation-bcd.txt are historical installer validation artifacts.

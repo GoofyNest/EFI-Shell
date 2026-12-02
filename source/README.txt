@@ -11,14 +11,19 @@ Start here
   ../Test-Setup.ps1  Installer checks using synthetic disks and temporary folders.
 
 Variable review flow (app.c)
-  EfiMain initializes firmware services and calls load_custom_names.
-  enumerate_records collects matching variables and retains a byte snapshot.
+  EfiMain offers individual review or bulk clearing; Enter defaults to review.
+  Review mode calls load_custom_names and collects only matching variables.
+  enumerate_records(TRUE) collects all exposed names/GUIDs for bulk clearing.
+  Both modes retain byte snapshots before deletion; incomplete enumeration aborts.
+  Bulk mode displays the CMOS/BIOS recovery warning and requires DELETE ALL.
   matches_variable_name combines built-in rules with the exact custom names.
   The review loop displays each record and waits for Y, N/Enter, or Q.
   can_delete_record rejects read failures and authenticated attributes.
   delete_selected_record logs the attempt when logging is available.
   delete_record verifies the snapshot is unchanged, requests normal firmware
   deletion, then checks that the variable is absent. Logging is best effort.
+  Bulk mode uses the same protection checks and deletion verification, with no
+  per-variable prompts after the typed confirmation. Results include failures.
 
 Custom names (config.h)
   get_config_path locates efi-vars.txt beside the actual loaded EFI image.
@@ -52,6 +57,7 @@ Build and test
   Then run the resulting test executable. Firmware services are mocks.
 
   Run ../Test-Setup.ps1 for installer checks. -TestDirectory selects scratch space.
+  Run ../Test-Update.ps1 for updater guards, preservation and rollback checks.
   The optional -TestOfflineBcd check creates a separate offline BCD store.
 
 Packaging
